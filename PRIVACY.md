@@ -17,7 +17,7 @@ To tell you about updates, the software asks the npm registry for its latest ver
 ## Storage
 
 - No Google Health data is stored. Responses are passed straight to Claude.
-- If you import a MacroFactor or Strong export (remote mode), your browser reads the file and sends only workouts, exercise notes, calories, macros, weight, body fat and energy expenditure. These are kept in the operator's Cloudflare Workers KV until you choose *Delete all imported data* on the import page.
+- If you import a MacroFactor or Strong export (remote mode), your browser reads the file and sends only workouts, exercise notes, calories, macros, weight, body fat and energy expenditure. These are kept in the operator's Cloudflare Workers KV until you choose *Delete all imported data* on the import page. A file sent from the Android share menu waits in that browser only until the import page opens.
 - The OAuth refresh token is stored encrypted: in the operator's Cloudflare Workers KV (remote mode) or the macOS Keychain (local mode). Short-lived access tokens are kept in memory (remote mode) or next to the refresh token in the Keychain (local mode).
 - Data you share with Claude is handled under [Anthropic's privacy policy](https://www.anthropic.com/legal/privacy).
 

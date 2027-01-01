@@ -18,9 +18,9 @@ async function save(key, added, merge) {
   say(`✓ ${key}: ${added.length} records, ${added[0].date} to ${added.at(-1).date}`);
 }
 
-input.addEventListener("change", async () => {
+async function importFiles(files) {
   input.disabled = true;
-  for (const file of input.files) {
+  for (const file of files) {
     say(`Reading ${file.name}…`);
     try {
       const { source, training, sets, days } = await parseExport(await file.arrayBuffer());
@@ -34,4 +34,31 @@ input.addEventListener("change", async () => {
   }
   input.value = "";
   input.disabled = false;
-});
+}
+
+input.addEventListener("change", () => importFiles([...input.files]));
+
+// Files from the share menu (see import-sw.js). Another website could send files there too, so
+// nothing is imported until the person agrees.
+async function offerSharedFiles() {
+  const cache = await caches.open("shared-files");
+  const files = [];
+  for (const request of await cache.keys()) {
+    const name = new URL(request.url).searchParams.get("name");
+    files.push(new File([await (await cache.match(request)).blob()], name));
+  }
+  await caches.delete("shared-files");
+  if (!files.length) return;
+  const button = Object.assign(document.createElement("button"), { id: "shared", textContent: `Import ${files.map((f) => f.name).join(", ")}` });
+  button.style.cssText = "font:inherit;padding:12px 28px;border:0;border-radius:8px;background:#1a73e8;color:#fff";
+  button.addEventListener("click", () => {
+    button.remove();
+    importFiles(files);
+  });
+  log.before(button);
+}
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/import-sw.js", { scope: "/import" }).catch(() => {}); // only sharing needs it
+  offerSharedFiles();
+}

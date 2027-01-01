@@ -354,7 +354,8 @@ test("workouts imported in the browser reach the same person's tools", async () 
   const cookie = cookies(signedIn);
   const importPage = await request("/import", { headers: { Cookie: cookie } });
   assert.match(await importPage.text(), /type="file"/);
-  assert.equal((await request("/parse-exports.js")).status, 200);
+  for (const file of ["parse-exports.js", "import-sw.js", "import.webmanifest", "import-icon-192.png"]) assert.equal((await request(`/${file}`)).status, 200, file);
+  assert.equal((await request("/import/share", { method: "POST" })).headers.get("location"), "/import");
 
   assert.equal((await putRecords(cookie)).status, 200);
   const token = await connect();

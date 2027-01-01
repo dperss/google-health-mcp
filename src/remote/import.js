@@ -25,13 +25,14 @@ const importPage = () =>
       `<li><b>MacroFactor, daily totals, food and weight</b>: More → Data Export → Quick Export (.xlsx)</li>` +
       `<li><b>Strong</b>: Settings → Export Strong Data (.csv)</li></ul>` +
       `<p><input id="file" type="file" accept=".xlsx,.csv" multiple style="font:inherit"></p><div id="log" role="status"></div>` +
+      `<p><b>Android:</b> in Chrome, open ⋮ → Add to Home screen → Install. After that you can share an export straight to <i>Gym import</i> from the app that made it.</p>` +
       `<p style="color:#666;font-size:14px">The file is read in this browser. Only workouts with their notes, calories, macros, weight, body fat and expenditure are stored, in your own Cloudflare account. Importing again replaces the dates the new file covers.</p>` +
       `<form id="delete" method="post" action="/import/delete"><button style="font:inherit">Delete all imported data</button></form>` +
-      `<script type="module" src="/import.js"></script>`,
+      `<link rel="manifest" href="/import.webmanifest"><script type="module" src="/import.js"></script>`,
     {
       headers: {
         "Cache-Control": "no-store",
-        "Content-Security-Policy": "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+        "Content-Security-Policy": "default-src 'none'; script-src 'self'; manifest-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
       },
     },
   );
@@ -50,6 +51,9 @@ export function addImportRoutes(app, { cookieKey, missingConfig, callbackUrl }) 
     const Location = googleAuthorizeUrl(c.env, { redirectUri: callbackUrl(c), state, identityOnly: true });
     return new Response(null, { status: 302, headers: { Location, "Set-Cookie": setCookie } });
   });
+
+  // The service worker answers this in the browser; it only gets here if that is not running.
+  app.post("/import/share", () => new Response(null, { status: 303, headers: { Location: "/import" } }));
 
   app.get("/import/data/:name", async (c) => {
     const sub = await signedIn(c);

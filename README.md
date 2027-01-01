@@ -175,6 +175,8 @@ Google Health has no exercises, weights or reps, and neither app has an API. Ins
 - **MacroFactor, everything else:** *More → Data Export → Quick Export* (`.xlsx`). Calories, macros, weight and expenditure, and daily totals per exercise. Days that are also in the Workout Log keep their sets.
 - **Strong:** *Settings → Export Strong Data* (`.csv`).
 
+**Android:** open the page in Chrome and choose *⋮ → Add to Home screen → Install*. From then on, pick *Gym import* when you share an export and tap *Import*. The page stays signed in for 30 days.
+
 Import again whenever you want newer workouts. The new file replaces the dates it covers and the rest stays. Only the remote server has this; connected before the import page existed? Reconnect the connector in Claude once.
 
 ## Privacy

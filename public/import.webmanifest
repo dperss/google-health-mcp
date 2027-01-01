@@ -1,0 +1,35 @@
+{
+  "id": "/import",
+  "name": "Gym import",
+  "short_name": "Gym import",
+  "start_url": "/import",
+  "scope": "/import",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "/import-icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/import-icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ],
+  "share_target": {
+    "action": "/import/share",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "files": [
+        {
+          "name": "files",
+          "accept": [
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "application/vnd.ms-excel",
+            "text/*",
+            "application/csv",
+            "application/octet-stream",
+            ".xlsx",
+            ".csv"
+          ]
+        }
+      ]
+    }
+  }
+}
