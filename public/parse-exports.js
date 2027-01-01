@@ -1,4 +1,4 @@
-// Turns MacroFactor (.xlsx) and Strong (.csv) exports into compact records.
+// Turns MacroFactor (.xlsx or .csv) and Strong (.csv) exports into compact records.
 // Runs in the browser, so the files themselves never leave the phone or computer.
 
 const LB = 0.45359237;
@@ -140,10 +140,10 @@ export function parseMacroFactor(sheets) {
   const lastLogged = list.findLast((d) => d.kcal !== undefined)?.date ?? "";
   for (const day of list) if (day.date > lastLogged) delete day.expenditure_kcal;
 
-  return { source: "macrofactor", training: training.sort(byDate), days: list.filter((d) => Object.keys(d).length > 1) };
+  return { training: training.sort(byDate), days: list.filter((d) => Object.keys(d).length > 1) };
 }
 
-// ---------- Strong ----------
+// ---------- CSV ----------
 
 export function readCsv(text) {
   const delimiter = text.slice(0, text.indexOf("\n")).includes(";") ? ";" : ",";
@@ -167,39 +167,68 @@ export function readCsv(text) {
   return rows.filter((row) => row.length > 1);
 }
 
+// ---------- single sets (Strong, and MacroFactor's Workout Log) ----------
+
 const e1rm = (kg, reps) => (reps === 1 ? kg : kg * (1 + reps / 30)); // Epley
 
-export function parseStrong(text) {
-  const [header, ...rows] = readCsv(text);
+const text = (cell) => String(cell ?? "").trim() || undefined;
+
+/** Seconds, h:mm:ss, or the fraction of a day that Excel uses for a duration. */
+function seconds(cell) {
+  if (typeof cell === "number") return Math.round(cell < 1 ? cell * 86400 : cell);
+  return String(cell ?? "").split(":").reduce((total, part) => total * 60 + (Number(part.replace(",", ".")) || 0), 0);
+}
+
+const value = (row, i) => {
+  const cell = i < 0 ? undefined : text(row[i]);
+  return cell === undefined ? undefined : Number(cell.replace(",", "."));
+};
+
+/** One record per day and exercise, with its sets in set_list. */
+function groupSets([header, ...rows]) {
   const column = (pattern) => header.findIndex((h) => pattern.test(h));
   const at = {
     date: column(/^Date$/), workout: column(/^Workout( Name)?$/), exercise: column(/^Exercise( Name)?$/), set: column(/^Set( Order)?$/),
-    weight: column(/^Weight/), reps: column(/^Reps$/), rpe: column(/^RPE$/), distance: column(/^Distance/), seconds: column(/^(Duration \(s\)|Seconds)$/), notes: column(/^(Exercise )?Notes$/),
+    type: column(/^Set Type$/), weight: column(/^Weight/), reps: column(/^Reps$/), rpe: column(/^RPE$/), rir: column(/^RIR$/),
+    distance: column(/^Distance/), longDistance: column(/^Distance long/), seconds: column(/^(Duration( \(s\))?|Seconds)$/), notes: column(/^(Exercise )?Notes$/),
+    base: column(/^Exercise Base Weight/), workoutSeconds: column(/^Workout Duration$/),
   };
-  if (at.date < 0 || at.exercise < 0 || at.reps < 0) throw new Error("This CSV does not look like a Strong export.");
+  if (at.date < 0 || at.exercise < 0 || at.reps < 0) throw new Error("This file is neither a Strong export nor a MacroFactor Workout Log.");
   const unit = (i, pattern, factor) => (pattern.test(header[i]) ? factor : 1);
   const weightFactor = unit(at.weight, /lb/i, LB);
-  const distanceFactor = unit(at.distance, /\(m\)|meters/i, 0.001);
-  const value = (row, i) => (i < 0 || row[i] === "" || row[i] === undefined ? undefined : Number(row[i].replace(",", ".")));
+  const km = (row, i) => (value(row, i) ?? 0) * (/\(m\)|meters/i.test(header[i]) ? 0.001 : /\(mi|miles/i.test(header[i]) ? MILE : /\((ft|feet)\)/i.test(header[i]) ? 0.0003048 : /\((yd|yards)\)/i.test(header[i]) ? 0.0009144 : 1);
 
   const records = new Map();
   for (const row of rows) {
     if (/rest/i.test(row[at.set])) continue; // rest timers have their own rows in some versions
     const date = toDate(row[at.date]);
-    const exercise = row[at.exercise]?.trim();
+    const exercise = text(row[at.exercise]);
     if (!date || !exercise) continue;
     const key = `${date}|${exercise}`;
-    if (!records.has(key)) records.set(key, { date, exercise, workout: row[at.workout]?.trim(), sets: [], notes: row[at.notes]?.trim() });
+    if (!records.has(key)) {
+      const base = value(row, at.base);
+      const workoutSeconds = seconds(row[at.workoutSeconds]);
+      records.set(key, {
+        date, exercise, workout: text(row[at.workout]), sets: [], notes: text(row[at.notes]),
+        base_weight_kg: base ? round(base * unit(at.base, /lb/i, LB)) : undefined,
+        workout_min: workoutSeconds ? Math.round(workoutSeconds / 60) : undefined,
+      });
+    }
+    const type = text(row[at.type])?.replace(/ set$/i, "").toLowerCase();
+    const rir = text(row[at.rir]);
     records.get(key).sets.push({
       kg: round((value(row, at.weight) ?? 0) * weightFactor),
       reps: value(row, at.reps) || 0,
       rpe: value(row, at.rpe),
-      km: (value(row, at.distance) ?? 0) * distanceFactor,
-      seconds: value(row, at.seconds) ?? 0,
+      warmup: /^warm/.test(type),
+      detail: [type === "standard" ? undefined : type, rir && `${rir} RIR`].filter(Boolean).join(", "),
+      km: km(row, at.distance) + (at.longDistance === at.distance ? 0 : km(row, at.longDistance)),
+      seconds: seconds(row[at.seconds]),
     });
   }
 
-  const training = [...records.values()].map(({ sets, ...record }) => {
+  const list = [...records.values()].map(({ sets: all, ...record }) => {
+    const sets = all.filter((s) => !s.warmup); // warm-ups are listed but not counted
     const lifted = sets.filter((s) => s.reps > 0);
     const total = (key) => sets.reduce((sum, s) => sum + s[key], 0);
     const loaded = lifted.filter((s) => s.kg > 0);
@@ -207,27 +236,51 @@ export function parseStrong(text) {
     return compact({
       ...record,
       sets: sets.length,
+      warmup_sets: all.length - sets.length || undefined,
       reps: total("reps") || undefined,
       volume_kg: round(lifted.reduce((sum, s) => sum + s.kg * s.reps, 0)) || undefined,
       heaviest_kg: loaded.length ? Math.max(...loaded.map((s) => s.kg)) : undefined,
       e1rm_kg: loaded.some((s) => s.reps <= 12) ? round(Math.max(...loaded.filter((s) => s.reps <= 12).map((s) => e1rm(s.kg, s.reps)))) : undefined,
       best_set: best ? `${best.kg}x${best.reps}` : undefined,
-      set_list: lifted.length ? lifted.map((s) => `${s.kg}x${s.reps}${s.rpe ? `@${s.rpe}` : ""}`).join(", ") : undefined,
+      set_list: all.filter((s) => s.reps > 0).map((s) => `${s.kg}x${s.reps}${s.rpe ? `@${s.rpe}` : ""}${s.detail && ` (${s.detail})`}`).join(", "),
       duration_s: total("seconds") || undefined,
       distance_km: round(total("km")) || undefined,
     });
   });
-  return { source: "strong", training: training.sort(byDate), days: [] };
+  return list.sort(byDate);
+}
+
+// Known from other projects that read this export, such as github.com/joshuawyadao/MacroFactor-Workout-Bridge.
+const isWorkoutLog = (header) => ["Date", "Exercise", "Set Type", "Reps"].every((name) => header.includes(name));
+
+/** The Workout Log table of a workbook, which can stand below a title or beside other sheets. */
+function findWorkoutLog(sheets) {
+  for (const rows of Object.values(sheets)) {
+    const start = rows.findIndex(isWorkoutLog);
+    if (start >= 0) return rows.slice(start);
+  }
 }
 
 // ---------- both ----------
 
 const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
 
+/**
+ * training: per day and exercise. sets: the same with every set, from MacroFactor's Workout Log; kept
+ * apart so that a later Quick Export, which only has totals, cannot overwrite it. days: daily values.
+ */
 export async function parseExport(buffer) {
-  const isZip = new DataView(buffer).getUint16(0, false) === 0x504b;
-  const result = isZip ? parseMacroFactor(await readXlsx(buffer)) : parseStrong(new TextDecoder().decode(buffer));
-  if (!result.training.length && !result.days.length) throw new Error("No workouts or daily data found in this file.");
+  const result = { source: "macrofactor", training: [], sets: [], days: [] };
+  if (new DataView(buffer).getUint16(0, false) === 0x504b) {
+    const sheets = await readXlsx(buffer);
+    const log = findWorkoutLog(sheets);
+    Object.assign(result, parseMacroFactor(sheets), log && { sets: groupSets(log) });
+  } else {
+    const rows = readCsv(new TextDecoder().decode(buffer));
+    if (isWorkoutLog(rows[0] ?? [])) result.sets = groupSets(rows);
+    else Object.assign(result, { source: "strong", training: groupSets(rows.length ? rows : [[]]) });
+  }
+  if (!result.training.length && !result.sets.length && !result.days.length) throw new Error("No workouts or daily data found in this file.");
   return result;
 }
 

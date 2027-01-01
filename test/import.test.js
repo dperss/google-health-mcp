@@ -108,8 +108,38 @@ test("a Strong export keeps every set", async () => {
   ]);
 });
 
+const LOG_HEADER = ["Date", "Workout Duration", "Workout", "Exercise", "Exercise Base Weight (kg)", "Set Type", "Weight (kg)", "Reps", "RIR", "Duration", "Distance short (m)", "Distance long (km)"];
+const WORKOUT_LOG = csv(
+  `\ufeff${LOG_HEADER.join(",")}`,
+  "2026-03-02,3600,Day A,Leg Press,20,Warm-Up Set,50,10,,,,",
+  "2026-03-02,3600,Day A,Leg Press,20,Standard Set,100,12,2,,,",
+  "2026-03-02,3600,Day A,Leg Press,20,Failure Set,110,8,0,,,",
+  "2026-03-02,3600,Day A,Plank,,Standard Set,,,,60,,",
+  "2026-03-02,3600,Day A,Running,,Standard Set,,,,600,,1.5",
+);
+const LOG_RECORDS = [
+  { date: "2026-03-02", exercise: "Leg Press", workout: "Day A", workout_min: 60, base_weight_kg: 20, sets: 2, warmup_sets: 1, reps: 20, volume_kg: 2080, heaviest_kg: 110, e1rm_kg: 140, best_set: "100x12", set_list: "50x10 (warm-up), 100x12 (2 RIR), 110x8 (failure, 0 RIR)" },
+  { date: "2026-03-02", exercise: "Plank", workout: "Day A", workout_min: 60, sets: 1, duration_s: 60 },
+  { date: "2026-03-02", exercise: "Running", workout: "Day A", workout_min: 60, sets: 1, duration_s: 600, distance_km: 1.5 },
+];
+
+test("a MacroFactor Workout Log keeps every set", async () => {
+  const { source, training, sets, days } = await parseExport(WORKOUT_LOG);
+  assert.equal(source, "macrofactor");
+  assert.deepEqual([training, days], [[], []]);
+  assert.deepEqual(sets, LOG_RECORDS);
+});
+
+test("a Workout Log is found in a workbook, in pounds and beside a Quick Export", async () => {
+  const header = LOG_HEADER.map((h) => h.replace("kg", "lbs"));
+  const log = [["My training"], header, ["2026-03-02", 1 / 24, "Day A", "Leg Press", null, "Standard Set", 100, 10, 1, null, null, null]];
+  const { training, sets } = await parseExport(workbook({ ...MACROFACTOR, "Workout Log": log }));
+  assert.equal(training.length, 2);
+  assert.deepEqual(sets.map((r) => [r.date, r.workout_min, r.set_list]), [["2026-03-02", 60, "45.36x10 (1 RIR)"]]);
+});
+
 test("other files are refused", async () => {
-  await assert.rejects(parseExport(csv("a,b", "1,2")), /does not look like a Strong export/);
+  await assert.rejects(parseExport(csv("a,b", "1,2")), /neither a Strong export nor/);
   await assert.rejects(parseExport(workbook({ Other: [["Date"], ["2026-01-01"]] })), /No workouts/);
 });
 
@@ -153,6 +183,18 @@ test("the training tools combine both sources", async () => {
 
   const days = await call("macrofactor_days", range, stored);
   assert.equal(days.averages.kcal, 2550);
+});
+
+test("single sets replace the totals of the same day", async () => {
+  const totals = (await parseExport(workbook(MACROFACTOR))).training;
+  const stored = { "macrofactor-training": totals, "macrofactor-sets": LOG_RECORDS };
+  const { days } = await call("training_log", range, stored);
+  assert.deepEqual(days.map((d) => [d.date, d.source, d.workout_min, d.exercises.map((x) => x.set_list)]), [
+    ["2026-03-02", "macrofactor", 60, [LOG_RECORDS[0].set_list, undefined, undefined]],
+    ["2026-03-04", "macrofactor", undefined, [undefined]],
+  ]);
+  const weekly = await call("training_weekly", { start_date: "2026-03-02", end_date: "2026-03-08" }, stored);
+  assert.deepEqual(weekly.weeks.map((w) => [w.training_days, w.sets]), [[2, 6]]);
 });
 
 test("the training tools say how to import when there is nothing yet", async () => {

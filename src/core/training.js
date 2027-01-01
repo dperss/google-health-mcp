@@ -7,8 +7,9 @@ import { average, round } from "./format.js";
 
 const MAX_RECORDS = 400;
 const NOTE =
-  "Strong records list every set. MacroFactor exports only daily figures per exercise, where best_set is the set with the most volume. " +
-  "e1rm_kg is Epley for Strong and MacroFactor's own estimate for MacroFactor, so compare trends within one source.";
+  "Records with set_list have every set as weight (kg) x reps, with RPE or RIR if logged; warm-ups are listed there but not counted in the totals. " +
+  "Records without it come from MacroFactor's Quick Export, which has daily totals only. best_set is the set with the most volume. base_weight_kg is the machine's own weight, not added to the other figures. " +
+  "e1rm_kg is Epley for records with set_list and MacroFactor's own estimate for the others, so do not read a small jump between the two kinds as progress.";
 
 const monday = (date) => addDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7));
 const groupBy = (list, key) => {
@@ -29,11 +30,13 @@ const plain = (text) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").to
 /** Exercises whose name contains every word of the query. */
 const matches = (exercise, query) => plain(query).split(/\s+/).every((word) => plain(exercise).includes(word));
 
-/** @param load async (name) => { imported_at, records } for "macrofactor-training", "strong-training" or "macrofactor-days" */
+/** @param load async (name) => { imported_at, records } for "macrofactor-training", "macrofactor-sets", "strong-training" or "macrofactor-days" */
 export function registerTrainingTools(rangeTool, load) {
   async function training(s, e, exercise) {
-    const sources = await Promise.all(["strong", "macrofactor"].map(async (source) => (await load(`${source}-training`)).records.map((r) => ({ ...r, source }))));
-    const all = sources.flat().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    const [strong, sets, totals] = await Promise.all(["strong-training", "macrofactor-sets", "macrofactor-training"].map(async (name) => (await load(name)).records));
+    const detailed = new Set(sets.map((r) => r.date)); // on these days the totals would count everything twice
+    const macrofactor = [...sets, ...totals.filter((r) => !detailed.has(r.date))];
+    const all = [...strong.map((r) => ({ ...r, source: "strong" })), ...macrofactor.map((r) => ({ ...r, source: "macrofactor" }))].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     const inRange = all.filter((r) => r.date >= s && r.date <= e);
     return {
       last_imported_workout: all.at(-1)?.date ?? null,
@@ -45,7 +48,7 @@ export function registerTrainingTools(rangeTool, load) {
 
   rangeTool(
     "training_log",
-    "Gym workouts from imported MacroFactor and Strong exports: per day and exercise the sets, reps, volume, heaviest weight and best set. Use this for weights and reps; health_workouts only has duration and heart rate. Data is as recent as the last import (last_imported_workout).",
+    "Gym workouts from imported MacroFactor and Strong exports: per day and exercise the sets, reps, volume, heaviest weight and best set, and every single set if the export has them. Use this for weights and reps; health_workouts only has duration and heart rate. Data is as recent as the last import (last_imported_workout).",
     { defaultDays: 14, maxDays: 7300, exercise: z.string().optional().describe("Only exercises whose name contains these words, e.g. 'bench press'.") },
     async (s, e, { exercise }) => {
       const { records, last_imported_workout } = await training(s, e, exercise);
@@ -54,7 +57,8 @@ export function registerTrainingTools(rangeTool, load) {
         date,
         source: list[0].source,
         workout: list[0].workout,
-        exercises: list.map(({ date: _date, source: _source, workout: _workout, ...r }) => r),
+        workout_min: list[0].workout_min,
+        exercises: list.map(({ date: _date, source: _source, workout: _workout, workout_min: _min, ...r }) => r),
       }));
       return { last_imported_workout, days, truncated: records.length > kept.length ? `Only the latest ${MAX_RECORDS} records. Use a shorter range or training_progress.` : undefined, note: nothing(last_imported_workout) ?? NOTE };
     },

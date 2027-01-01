@@ -4,7 +4,7 @@
 import { page, readSession, saveState, SignInError } from "./consent.js";
 import { googleAuthorizeUrl } from "./google.js";
 
-const NAMES = ["macrofactor-training", "macrofactor-days", "strong-training"];
+const NAMES = ["macrofactor-training", "macrofactor-sets", "macrofactor-days", "strong-training"];
 const MAX_BYTES = 5_000_000;
 const EMPTY = { imported_at: null, records: [] };
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -21,7 +21,8 @@ const importPage = () =>
   page(
     "Import workouts",
     `<p>Choose one or more export files:</p><ul>` +
-      `<li><b>MacroFactor</b>: More → Data Export → Quick Export (.xlsx)</li>` +
+      `<li><b>MacroFactor, every set</b>: More → Data Export → Granular Export → Workout Log</li>` +
+      `<li><b>MacroFactor, daily totals, food and weight</b>: More → Data Export → Quick Export (.xlsx)</li>` +
       `<li><b>Strong</b>: Settings → Export Strong Data (.csv)</li></ul>` +
       `<p><input id="file" type="file" accept=".xlsx,.csv" multiple style="font:inherit"></p><div id="log" role="status"></div>` +
       `<p style="color:#666;font-size:14px">The file is read in this browser. Only workouts with their notes, calories, macros, weight, body fat and expenditure are stored, in your own Cloudflare account. Importing again replaces the dates the new file covers.</p>` +

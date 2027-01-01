@@ -171,7 +171,8 @@ Sleep, HRV, heart rate, SpO₂, breathing, temperature, activity, workouts and G
 
 Google Health has no exercises, weights or reps, and neither app has an API. Instead, open `https://<your-server>/import` on your phone, sign in with Google and choose an export:
 
-- **MacroFactor:** *More → Data Export → Quick Export* (`.xlsx`). It holds daily figures per exercise, not every set.
+- **MacroFactor, every set:** *More → Data Export → Granular Export → Workout Log*. Weight, reps, set type and RIR of each set.
+- **MacroFactor, everything else:** *More → Data Export → Quick Export* (`.xlsx`). Calories, macros, weight and expenditure, and daily totals per exercise. Days that are also in the Workout Log keep their sets.
 - **Strong:** *Settings → Export Strong Data* (`.csv`).
 
 Import again whenever you want newer workouts. The new file replaces the dates it covers and the rest stays. Only the remote server has this; connected before the import page existed? Reconnect the connector in Claude once.
