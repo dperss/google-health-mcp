@@ -136,7 +136,7 @@ Still stuck? [Open an issue](https://github.com/stasnowaczyk/google-health-mcp/i
 Sleep, HRV, heart rate, SpO₂, breathing, temperature, activity, workouts and GPS routes, VO₂ max, weight, food and water, blood glucose, ECG and mindfulness. You only get what your device and apps record. Two ready-made prompts, *Daily check-in* and *Weekly review*, are in Claude's **+** menu.
 
 <details>
-<summary><b>All 24 tools</b></summary>
+<summary><b>All 25 tools</b></summary>
 
 | Tool | What it returns |
 |---|---|
@@ -164,6 +164,7 @@ Sleep, HRV, heart rate, SpO₂, breathing, temperature, activity, workouts and G
 | `training_progress` | Monthly strength progress for an exercise |
 | `training_weekly` | Training days, sets and volume per week |
 | `macrofactor_days` | Imported MacroFactor calories, macros, weight, trend weight and expenditure |
+| `health_connect_records` | Records sent by an Android phone, such as blood pressure |
 
 </details>
 
@@ -179,10 +180,14 @@ Google Health has no exercises, weights or reps, and neither app has an API. Ins
 
 Import again whenever you want newer workouts. The new file replaces the dates it covers and the rest stays. Only the remote server has this; connected before the import page existed? Reconnect the connector in Claude once.
 
+### Blood pressure and more from Health Connect (Android)
+
+Google's API has no blood pressure. The free, open-source [Life Dashboard](https://github.com/owen282000/life-dashboard-companion-app) app can send it, with other Health Connect records, from your phone to your server. Open `/import` on the phone and follow the steps under *Health Connect*. Dense series that Google Health already has, such as steps and heart rate, are not stored.
+
 ## Privacy
 
 - Read-only: it cannot change anything in your Google account.
-- No Google Health data is stored, and there are no analytics. Files you import yourself are the exception: their records are kept in your own Cloudflare account until you delete them on the import page. The only extra request asks npm for the latest version number, about once a day.
+- No Google Health data is stored, and there are no analytics. Files you import yourself and records your phone sends from Health Connect are the exception: they are kept in your own Cloudflare account until you delete them on the import page. The only extra request asks npm for the latest version number, about once a day.
 - Your Google sign-in token is encrypted in your own Cloudflare account, or kept in the macOS Keychain.
 
 Details in [PRIVACY.md](PRIVACY.md).

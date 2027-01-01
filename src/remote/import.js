@@ -1,8 +1,9 @@
 // Import page for workout history: MacroFactor and Strong have no API, so the person picks an
 // export file, the browser turns it into records and this Worker keeps those in its own KV.
 
-import { page, readSession, saveState, SignInError } from "./consent.js";
+import { escapeHtml, page, readSession, saveState, SignInError } from "./consent.js";
 import { googleAuthorizeUrl } from "./google.js";
+import { healthConnectStore, pairingLink } from "./health-connect.js";
 
 const NAMES = ["macrofactor-training", "macrofactor-sets", "macrofactor-days", "strong-training"];
 const MAX_BYTES = 5_000_000;
@@ -17,7 +18,7 @@ export async function importedData(kv, sub, name) {
   return (await kv.get(storageKey(sub, name), "json")) ?? EMPTY;
 }
 
-const importPage = () =>
+const importPage = (phoneLink) =>
   page(
     "Import workouts",
     `<p>Choose one or more export files:</p><ul>` +
@@ -27,6 +28,11 @@ const importPage = () =>
       `<p><input id="file" type="file" accept=".xlsx,.csv" multiple style="font:inherit"></p><div id="log" role="status"></div>` +
       `<p><b>Android:</b> in Chrome, open ⋮ → Add to Home screen → Install. After that you can share an export straight to <i>Gym import</i> from the app that made it.</p>` +
       `<p style="color:#666;font-size:14px">The file is read in this browser. Only workouts with their notes, calories, macros, weight, body fat and expenditure are stored, in your own Cloudflare account. Importing again replaces the dates the new file covers.</p>` +
+      `<h3>Health Connect, on Android</h3><p>Sends blood pressure and other records from your phone by itself. It uses <b>Life Dashboard</b>, an open-source app by someone else.</p><ol>` +
+      `<li>Install it from <a href="https://f-droid.org/packages/com.owen282000.lifedashboard/">F-Droid</a> or <a href="https://github.com/owen282000/life-dashboard-companion-app/releases/latest">GitHub</a> (free), or <a href="https://play.google.com/store/apps/details?id=com.owen282000.lifedashboard">Google Play</a> (paid).</li>` +
+      `<li>On the phone, tap <a href="${escapeHtml(phoneLink)}">Connect this phone</a>, then <b>Pair</b>. Keep this link to yourself: it holds your secret.</li>` +
+      `<li>In the app, under <b>What to send</b>, pick the types and allow reading them.</li>` +
+      `<li>Open <b>Send history</b>, tap <b>Grant history access</b> and send <b>All history</b>.</li></ol>` +
       `<form id="delete" method="post" action="/import/delete"><button style="font:inherit">Delete all imported data</button></form>` +
       `<link rel="manifest" href="/import.webmanifest"><script type="module" src="/import.js"></script>`,
     {
@@ -46,7 +52,8 @@ export function addImportRoutes(app, { cookieKey, missingConfig, callbackUrl }) 
   app.get("/import", async (c) => {
     const incomplete = missingConfig(c.env);
     if (incomplete) return incomplete;
-    if (await signedIn(c)) return importPage();
+    const sub = await signedIn(c);
+    if (sub) return importPage(await pairingLink(await cookieKey(c.env), sub, new URL(c.req.url).origin));
     const { state, setCookie } = await saveState(c.env.OAUTH_KV, { importPage: true });
     const Location = googleAuthorizeUrl(c.env, { redirectUri: callbackUrl(c), state, identityOnly: true });
     return new Response(null, { status: 302, headers: { Location, "Set-Cookie": setCookie } });
@@ -86,6 +93,7 @@ export function addImportRoutes(app, { cookieKey, missingConfig, callbackUrl }) 
     if (!sub) throw new SignInError("Your sign-in has expired. Open /import again.");
     if (!sameOrigin(c)) return reply({ error: "wrong origin" }, 403);
     await Promise.all(NAMES.map((name) => c.env.OAUTH_KV.delete(storageKey(sub, name))));
-    return page("Deleted", `<p>All imported data is gone. <a href="/import">Import again</a></p>`);
+    await (await healthConnectStore(c.env, await cookieKey(c.env), sub)).clear();
+    return page("Deleted", `<p>All imported data is gone. If the Life Dashboard app is connected, remove this server there too, or it will keep sending new records. <a href="/import">Import again</a></p>`);
   });
 }

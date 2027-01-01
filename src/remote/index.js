@@ -14,7 +14,8 @@ import { createClient } from "../core/client.js";
 import { pickTimeZone } from "../core/dates.js";
 import { registerTools } from "../core/tools.js";
 import { createUpdateNotice } from "../core/update.js";
-import { GoogleHandler } from "./google-handler.js";
+import { cookieKey, GoogleHandler } from "./google-handler.js";
+import { healthConnectStore } from "./health-connect.js";
 import { importedData } from "./import.js";
 import { refreshGoogleToken } from "./google.js";
 import { serveRootAddress } from "./root-address.js";
@@ -53,6 +54,7 @@ function createServer() {
     timeZone: pickTimeZone(workerEnv.TIME_ZONE, props.timeZone),
     updateNotice,
     loadImport: (name) => importedData(workerEnv.OAUTH_KV, props.sub, name),
+    healthConnect: async () => healthConnectStore(workerEnv, await cookieKey(workerEnv), props.sub),
     connectionInfo: async () => ({
       mode: "remote",
       account: props.email,
@@ -81,6 +83,8 @@ function getProvider(request) {
   });
   return provider;
 }
+
+export { HealthConnectStore } from "./health-connect.js";
 
 export default {
   fetch(request, env, ctx) {

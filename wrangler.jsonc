@@ -11,6 +11,9 @@
   //   TIME_ZONE              IANA name, e.g. Europe/Warsaw; default: detected when you connect
   //   COOKIE_ENCRYPTION_KEY  key for consent cookies (derived from the client secret if unset)
   "kv_namespaces": [{ "binding": "OAUTH_KV" }],
+  // Health Connect records, one store per person
+  "durable_objects": { "bindings": [{ "name": "HEALTH_CONNECT", "class_name": "HealthConnectStore" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["HealthConnectStore"] }],
   // Scripts for the import page
   "assets": { "directory": "public" },
   "observability": { "enabled": true },

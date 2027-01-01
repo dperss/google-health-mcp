@@ -2,7 +2,7 @@
 // replaced by the stub below, so nothing leaves this machine.
 import { after, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { createTestHarness } from "wrangler";
 import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
@@ -383,6 +383,47 @@ test("the import data is closed to everyone else", async () => {
   const stranger = await openImport();
   assert.equal(stranger.status, 403);
   assert.ok(!cookies(stranger).includes("IMPORT_SESSION"));
+});
+
+test("a paired phone sends Health Connect records to the same person's tool", async () => {
+  const cookie = cookies(await openImport());
+  const html = await (await request("/import", { headers: { Cookie: cookie } })).text();
+  const fields = Object.fromEntries(html.match(/lifedashboard:\/\/pair#([^"]+)"/)[1].replaceAll("&#38;", "&").split("&").map((f) => f.split("=").map(decodeURIComponent)));
+  const send = (body, { secret = fields.secret } = {}) => {
+    const text = typeof body === "string" ? body : JSON.stringify(body);
+    return request(new URL(fields.url).pathname, { method: "POST", headers: { "X-Signature": `sha256=${createHmac("sha256", secret).update(text).digest("hex")}` }, body: text });
+  };
+  const token = await connect();
+  const records = async (args = {}) => JSON.parse((await mcp(token, "tools/call", { name: "health_connect_records", arguments: { start_date: "2026-03-01", end_date: "2026-03-31", ...args } })).result.content[0].text);
+  const reading = (uuid, systolic, time) => ({ uuid, systolic, diastolic: 80, time, source: "com.example.bp", metadata: { recording_method: "manual" } });
+
+  assert.equal((await send({ test: true, source: "health_connect" })).status, 204);
+  assert.match((await records()).note, /Nothing received/);
+  assert.equal((await send({}, { secret: "wrong" })).status, 401);
+  assert.equal((await request(new URL(fields.url).pathname, { method: "POST", body: "{}" })).status, 401);
+  assert.equal((await send("not json")).status, 400);
+
+  const payload = {
+    source: "health_connect", sequence: 1, daily_totals: [{ date: "2026-03-02", steps: 1 }],
+    blood_pressure: [reading("a", 120, "2026-03-02T08:00:00Z"), reading("b", 130, "2026-03-03T08:00:00.123Z"), reading("c", 140, "2026-04-02T08:00:00Z")],
+    heart_rate: [{ uuid: "h#1", bpm: 60, time: "2026-03-02T08:00:00Z" }],
+    exercise: [{ uuid: "x", type: "70", name: "strength_training", start_time: "2026-03-02T18:00:00Z", end_time: "2026-03-02T19:00:00Z", segments: [{ type: "51", repetitions: 5 }] }],
+  };
+  assert.equal((await send(payload)).status, 204);
+  assert.equal((await send(payload)).status, 204); // the same again
+  assert.deepEqual((await records()).available.map((t) => [t.type, t.records]), [["blood_pressure", 3], ["exercise", 1]]);
+
+  const pressure = await records({ data_type: "blood_pressure" });
+  assert.deepEqual(pressure.averages, { systolic: 125, diastolic: 80, readings: 2 });
+  const { time, ...first } = pressure.records[0]; // the time is in the time zone the harness reports
+  assert.match(time, /^2026-03-02 \d\d:00$/);
+  assert.deepEqual(first, { systolic: 120, diastolic: 80, source: "com.example.bp" });
+
+  assert.equal((await send({ source: "health_connect", deleted_records: [{ type: "blood_pressure", uuid: "a" }] })).status, 204);
+  assert.equal((await records({ data_type: "blood_pressure" })).records.length, 1);
+
+  await request("/import/delete", { method: "POST", headers: { Cookie: cookie, Origin: origin } });
+  assert.match((await records()).note, /Nothing received/);
 });
 
 test("the import page needs no refresh token", async () => {
