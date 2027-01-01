@@ -136,7 +136,7 @@ Still stuck? [Open an issue](https://github.com/stasnowaczyk/google-health-mcp/i
 Sleep, HRV, heart rate, SpO₂, breathing, temperature, activity, workouts and GPS routes, VO₂ max, weight, food and water, blood glucose, ECG and mindfulness. You only get what your device and apps record. Two ready-made prompts, *Daily check-in* and *Weekly review*, are in Claude's **+** menu.
 
 <details>
-<summary><b>All 20 tools</b></summary>
+<summary><b>All 24 tools</b></summary>
 
 | Tool | What it returns |
 |---|---|
@@ -160,13 +160,26 @@ Sleep, HRV, heart rate, SpO₂, breathing, temperature, activity, workouts and G
 | `health_mindfulness` | Mindfulness and meditation sessions |
 | `health_raw_data` | Advanced: raw records of any of 36 Google Health data types, for anything the tools above do not cover |
 | `health_connection_status` | Connection check |
+| `training_log` | Imported gym workouts: sets, reps, volume and best set per day and exercise |
+| `training_progress` | Monthly strength progress for an exercise |
+| `training_weekly` | Training days, sets and volume per week |
+| `macrofactor_days` | Imported MacroFactor calories, macros, weight, trend weight and expenditure |
 
 </details>
+
+### Importing workouts from MacroFactor and Strong
+
+Google Health has no exercises, weights or reps, and neither app has an API. Instead, open `https://<your-server>/import` on your phone, sign in with Google and choose an export:
+
+- **MacroFactor:** *More → Data Export → Quick Export* (`.xlsx`). It holds daily figures per exercise, not every set.
+- **Strong:** *Settings → Export Strong Data* (`.csv`).
+
+Import again whenever you want newer workouts. The new file replaces the dates it covers and the rest stays. Only the remote server has this; connected before the import page existed? Reconnect the connector in Claude once.
 
 ## Privacy
 
 - Read-only: it cannot change anything in your Google account.
-- No health data is stored, and there are no analytics. The only extra request asks npm for the latest version number, about once a day.
+- No Google Health data is stored, and there are no analytics. Files you import yourself are the exception: their records are kept in your own Cloudflare account until you delete them on the import page. The only extra request asks npm for the latest version number, about once a day.
 - Your Google sign-in token is encrypted in your own Cloudflare account, or kept in the macOS Keychain.
 
 Details in [PRIVACY.md](PRIVACY.md).

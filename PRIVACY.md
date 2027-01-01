@@ -16,13 +16,14 @@ To tell you about updates, the software asks the npm registry for its latest ver
 
 ## Storage
 
-- No health data is stored. Responses are passed straight to Claude.
+- No Google Health data is stored. Responses are passed straight to Claude.
+- If you import a MacroFactor or Strong export (remote mode), your browser reads the file and sends only workouts, exercise notes, calories, macros, weight, body fat and energy expenditure. These are kept in the operator's Cloudflare Workers KV until you choose *Delete all imported data* on the import page.
 - The OAuth refresh token is stored encrypted: in the operator's Cloudflare Workers KV (remote mode) or the macOS Keychain (local mode). Short-lived access tokens are kept in memory (remote mode) or next to the refresh token in the Keychain (local mode).
 - Data you share with Claude is handled under [Anthropic's privacy policy](https://www.anthropic.com/legal/privacy).
 
 ## Your control
 
-When you revoke access or delete your Google account, the stored token stops working and no health data remains, because none is stored.
+When you revoke access or delete your Google account, the stored token stops working. Imported workouts remain until you delete them on the import page.
 
 You can revoke access at any time at <https://myaccount.google.com/permissions>, by disconnecting the connector in Claude, or with `npx -y @stasnowaczyk/google-health-mcp logout` (local mode). Revoking access makes the stored token useless.
 

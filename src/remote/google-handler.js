@@ -1,8 +1,9 @@
 // Browser-facing routes: home page, consent, Google sign-in and callback.
 
 import { Hono } from "hono";
-import { consentPage, escapeHtml, isApproved, page, readConsentForm, rememberApproval, saveState, sha256, SignInError, takeState } from "./consent.js";
+import { consentPage, createSession, escapeHtml, isApproved, page, readConsentForm, rememberApproval, saveState, sha256, SignInError, takeState } from "./consent.js";
 import { googleAuthorizeUrl, exchangeGoogleCode, googleUserInfo } from "./google.js";
+import { addImportRoutes } from "./import.js";
 import { createClient, SCOPES, SetupError } from "../core/client.js";
 
 const app = new Hono();
@@ -52,6 +53,7 @@ app.get("/", (c) => {
       `<p>Your server is running. Two steps left:</p><ol>` +
         `<li>Open your <a href="https://console.cloud.google.com/auth/clients">Google OAuth client</a>, add this under <b>Authorized redirect URIs</b> and click <b>Save</b>:${url("/callback")}</li>` +
         `<li>In Claude, open <a href="https://claude.ai/customize/connectors">Connectors</a>, choose <b>Add → Add custom connector</b> and paste this URL:${url("/mcp")}</li></ol>` +
+        `<p>Optional: <a href="/import">import workouts</a> from MacroFactor or Strong.</p>` +
         `<p>A new redirect URI can take a few minutes to work.</p>${HELP}`,
     )
   );
@@ -96,6 +98,12 @@ app.get("/callback", async (c) => {
   if (allowed.length && !allowed.includes(String(user.email).toLowerCase())) {
     return errorPage("Access denied", `<p>The Google account <b>${escapeHtml(user.email)}</b> is not in <code>ALLOWED_EMAILS</code>.</p>`, 403);
   }
+  // Signing in for the import page only needs to know who you are. The Google token is not kept.
+  if (oauthRequest.importPage) {
+    const headers = new Headers({ Location: "/import" });
+    for (const value of [clearCookie, await createSession(user, await cookieKey(c.env))]) headers.append("Set-Cookie", value);
+    return new Response(null, { status: 302, headers });
+  }
   if (!tokens.refresh_token) {
     return errorPage("Sign-in incomplete", "<p>Google did not return a refresh token. Remove this app's access at <a href=\"https://myaccount.google.com/permissions\">myaccount.google.com/permissions</a> and connect again.</p>");
   }
@@ -116,9 +124,11 @@ app.get("/callback", async (c) => {
     scope: oauthRequest.scope,
     metadata: { label: user.email },
     // Encrypted by the OAuth provider; only decryptable with a token Claude holds.
-    props: { email: user.email, refreshToken: tokens.refresh_token, missingScopes, timeZone: c.req.raw.cf?.timezone },
+    props: { sub: user.sub, email: user.email, refreshToken: tokens.refresh_token, missingScopes, timeZone: c.req.raw.cf?.timezone },
   });
   return new Response(null, { status: 302, headers: { Location: redirectTo, "Set-Cookie": clearCookie } });
 });
+
+addImportRoutes(app, { cookieKey, missingConfig, callbackUrl });
 
 export { app as GoogleHandler };

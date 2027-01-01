@@ -20,7 +20,9 @@
 const CSRF_COOKIE = "__Host-CSRF_TOKEN";
 const STATE_COOKIE = "__Host-CONSENTED_STATE";
 const APPROVED_COOKIE = "__Host-APPROVED_CLIENTS";
+const SESSION_COOKIE = "__Host-IMPORT_SESSION";
 const TEN_MINUTES = 600;
+const ONE_HOUR = 3600;
 const THIRTY_DAYS = 30 * 24 * 3600;
 
 /** A sign-in request that cannot be trusted or has expired; the message is shown to the user. */
@@ -103,6 +105,27 @@ export async function rememberApproval(request, clientId, secret) {
   const list = JSON.stringify([...new Set([...(await approvedClients(request, secret)), clientId])]);
   const signature = await crypto.subtle.sign("HMAC", await hmacKey(secret), new TextEncoder().encode(list));
   return cookie(APPROVED_COOKIE, `${toHex(signature)}.${btoa(list)}`, THIRTY_DAYS);
+}
+
+// ---------- signed-in browser, for the import page ----------
+
+// The prefix keeps this signature from ever passing for an approved-clients cookie.
+const sessionText = (payload) => new TextEncoder().encode(`import-session:${payload}`);
+
+export async function createSession(user, secret) {
+  const payload = btoa(JSON.stringify({ sub: user.sub, expires: Date.now() + ONE_HOUR * 1000 }));
+  const signature = await crypto.subtle.sign("HMAC", await hmacKey(secret), sessionText(payload));
+  return cookie(SESSION_COOKIE, `${toHex(signature)}.${payload}`, ONE_HOUR);
+}
+
+/** Google user id of the signed-in browser, or null. */
+export async function readSession(request, secret) {
+  const [signature, payload] = (readCookie(request, SESSION_COOKIE) || "").split(".");
+  if (!payload || !/^[0-9a-f]{64}$/.test(signature)) return null;
+  const bytes = Uint8Array.from(signature.match(/../g), (byte) => parseInt(byte, 16));
+  if (!(await crypto.subtle.verify("HMAC", await hmacKey(secret), bytes, sessionText(payload)))) return null;
+  const { sub, expires } = JSON.parse(atob(payload));
+  return expires > Date.now() ? sub : null;
 }
 
 // ---------- state that travels through Google and back ----------

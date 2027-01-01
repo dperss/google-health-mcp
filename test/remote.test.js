@@ -334,3 +334,58 @@ test("sign-in stops when Google reports an error or gives no refresh token", asy
   assert.equal(incomplete.status, 400);
   assert.match(await incomplete.text(), /refresh token/);
 });
+
+/** Signs in to the import page and returns its session cookie. */
+async function openImport() {
+  const start = await request("/import");
+  assert.equal(start.status, 302);
+  const url = new URL(start.headers.get("location"));
+  assert.equal(url.searchParams.get("scope"), "openid email");
+  return callback({ google: url, cookie: cookies(start) });
+}
+
+const RECORDS = [{ date: "2026-03-02", exercise: "Squat", sets: 3 }];
+const putRecords = (cookie, { name = "strong-training", body = JSON.stringify({ records: RECORDS }), from = origin } = {}) =>
+  request(`/import/data/${name}`, { method: "PUT", headers: { Cookie: cookie, Origin: from, "Content-Type": "application/json" }, body });
+
+test("workouts imported in the browser reach the same person's tools", async () => {
+  const signedIn = await openImport();
+  assert.equal(signedIn.headers.get("location"), "/import");
+  const cookie = cookies(signedIn);
+  const importPage = await request("/import", { headers: { Cookie: cookie } });
+  assert.match(await importPage.text(), /type="file"/);
+  assert.equal((await request("/parse-exports.js")).status, 200);
+
+  assert.equal((await putRecords(cookie)).status, 200);
+  const token = await connect();
+  const log = async () => JSON.parse((await mcp(token, "tools/call", { name: "training_log", arguments: { start_date: "2026-03-01", end_date: "2026-03-31" } })).result.content[0].text);
+  assert.equal((await log()).days[0].exercises[0].exercise, "Squat");
+
+  const deleted = await request("/import/delete", { method: "POST", headers: { Cookie: cookie, Origin: origin } });
+  assert.equal(deleted.status, 200);
+  assert.equal((await log()).last_imported_workout, null);
+});
+
+test("the import data is closed to everyone else", async () => {
+  assert.equal((await request("/import/data/strong-training")).status, 401);
+  assert.equal((await putRecords("")).status, 401);
+
+  const cookie = cookies(await openImport());
+  const [name, value] = cookie.split("; ").find((c) => c.startsWith("__Host-IMPORT_SESSION=")).split("=");
+  const payload = Buffer.from(JSON.stringify({ sub: "user-2", expires: Date.now() + 1e6 })).toString("base64");
+  assert.equal((await putRecords(`${name}=${value.split(".")[0]}.${payload}`)).status, 401);
+  assert.equal((await putRecords(cookie, { from: "https://evil.example" })).status, 403);
+  assert.equal((await putRecords(cookie, { name: "other" })).status, 404);
+  assert.equal((await putRecords(cookie, { body: '{"records":[{"date":"x"}]}' })).status, 400);
+
+  google.email = "stranger@example.com";
+  const stranger = await openImport();
+  assert.equal(stranger.status, 403);
+  assert.ok(!cookies(stranger).includes("IMPORT_SESSION"));
+});
+
+test("the import page needs no refresh token", async () => {
+  google.token = { refresh_token: undefined };
+  const res = await openImport();
+  assert.equal(new URL(res.headers.get("location"), origin).pathname, "/import");
+});
