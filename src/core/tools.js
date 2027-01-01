@@ -3,6 +3,8 @@
 import { z } from "zod";
 import { resolveRange, today, addDays, localMidnightIso, localTime, withTimeZone } from "./dates.js";
 import { assessReadiness, MIN_BASELINE_DAYS } from "./readiness.js";
+import { registerHealthConnectTool } from "./health-connect.js";
+import { registerTrainingTools } from "./training.js";
 import { average, civilDate, clean, formatSleep, formatWorkout, minutes, num, omit, parseTcxRoute, round } from "./format.js";
 
 const DATA_TYPES = {
@@ -69,9 +71,11 @@ const isMainNight = (n) => n.main_sleep === true && typeof n.asleep_min === "num
  * @param opts.client         createClient(...) result
  * @param opts.timeZone       IANA time zone of the person asking
  * @param opts.connectionInfo async () => extra fields for health_connection_status
+ * @param opts.loadImport     async (name) => { imported_at, records }; adds the tools over imported workouts
+ * @param opts.healthConnect  async () => store of records from the phone; adds the tool over them
  * @param opts.updateNotice   async () => text about a newer version, or undefined
  */
-export function registerTools(server, { client, timeZone, connectionInfo = async () => ({}), updateNotice = async () => undefined }) {
+export function registerTools(server, { client, timeZone, loadImport, healthConnect, connectionInfo = async () => ({}), updateNotice = async () => undefined }) {
   function tool(name, description, shape, handler) {
     server.registerTool(
       name,
@@ -439,6 +443,9 @@ export function registerTools(server, { client, timeZone, connectionInfo = async
       return { connected: !identity.error, error: identity.error, today: today(), time_zone: timeZone, ...(await connectionInfo()) };
     },
   );
+
+  if (loadImport) registerTrainingTools(rangeTool, loadImport);
+  if (healthConnect) registerHealthConnectTool(rangeTool, healthConnect);
 
   // ---------- prompts (shown in the client's prompt menu) ----------
 

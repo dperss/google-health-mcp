@@ -10,17 +10,21 @@ const GOOGLE_SCOPES = ["openid", "email", ...SCOPES];
 // Pasting into the Cloudflare form easily adds a space or a line break.
 const credentials = (env) => ({ client_id: env.GOOGLE_CLIENT_ID?.trim(), client_secret: env.GOOGLE_CLIENT_SECRET?.trim() });
 
-export function googleAuthorizeUrl(env, { redirectUri, state }) {
+export function googleAuthorizeUrl(env, { redirectUri, state, identityOnly = false }) {
   const u = new URL(GOOGLE_AUTH_URL);
   u.search = new URLSearchParams({
     client_id: credentials(env).client_id,
     redirect_uri: redirectUri,
     response_type: "code",
-    scope: GOOGLE_SCOPES.join(" "),
-    access_type: "offline",
-    prompt: "select_account consent", // choose the account; always return a refresh token
-    include_granted_scopes: "true",
     state,
+    ...(identityOnly
+      ? { scope: "openid email", prompt: "select_account" }
+      : {
+          scope: GOOGLE_SCOPES.join(" "),
+          access_type: "offline",
+          prompt: "select_account consent", // choose the account; always return a refresh token
+          include_granted_scopes: "true",
+        }),
   });
   return u.href;
 }
